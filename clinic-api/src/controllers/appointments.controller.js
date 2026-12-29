@@ -1,0 +1,50 @@
+const pool = require('../db');
+
+async function requestAppointment(req, res) {
+  const { doctor_id, appointment_date, reason } = req.body || {};
+
+  if (!Number.isInteger(doctor_id)) {
+    return res.status(400).json({ error: 'doctor_id must be a number' });
+  }
+  if (typeof appointment_date !== 'string' || !/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}$/.test(appointment_date)) {
+    return res.status(400).json({ error: 'appointment_date must be "YYYY-MM-DD HH:MM"' });
+  }
+  if (new Date(appointment_date.replace(' ', 'T')) <= new Date()) {
+    return res.status(400).json({ error: 'appointment_date must be in the future' });
+  }
+  if (typeof reason !== 'string' || !reason.trim()) {
+    return res.status(400).json({ error: 'reason is required' });
+  }
+
+  const [doctors] = await pool.query(
+    "SELECT id FROM users WHERE id = ? AND role = 'DOCTOR'", [doctor_id]
+  );
+  if (!doctors.length) return res.status(404).json({ error: 'doctor not found' });
+
+  const [result] = await pool.query(
+    'INSERT INTO appointments (patient_id, doctor_id, appointment_date, reason) VALUES (?, ?, ?, ?)',
+    [req.user.id, doctor_id, appointment_date, reason.trim()]
+  );
+
+  res.status(201).json({
+    id: result.insertId, doctor_id, appointment_date, reason: reason.trim(), status: 'REQUESTED'
+  });
+}
+
+async function listMyAppointments(req, res) {
+  const column = req.user.role === 'DOCTOR' ? 'a.doctor_id' : 'a.patient_id';
+  const [rows] = await pool.query(
+    `SELECT a.id, a.appointment_date, a.reason, a.status, a.created_at,
+            p.id AS patient_id, p.name AS patient_name,
+            d.id AS doctor_id, d.name AS doctor_name, d.specialization
+     FROM appointments a
+     JOIN users p ON p.id = a.patient_id
+     JOIN users d ON d.id = a.doctor_id
+     WHERE ${column} = ?
+     ORDER BY a.appointment_date`,
+    [req.user.id]
+  );
+  res.json(rows);
+}
+
+module.exports = { requestAppointment, listMyAppointments };

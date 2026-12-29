@@ -8,6 +8,8 @@ app.use('/api/doctors', require('./routes/doctors.routes'));
 
 app.use('/api/patients', require('./routes/patients.routes'));
 
+app.use('/api/appointments', require('./routes/appointments.routes'));
+
 app.use(require('./middleware/errorHandler'));
 
 module.exports = app;

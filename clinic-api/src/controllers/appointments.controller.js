@@ -47,4 +47,46 @@ async function listMyAppointments(req, res) {
   res.json(rows);
 }
 
-module.exports = { requestAppointment, listMyAppointments };
+const TRANSITIONS = {
+  REQUESTED: ['ACCEPTED', 'REJECTED'],
+  ACCEPTED: ['COMPLETED'],
+};
+
+async function updateStatus(req, res) {
+  const id = Number(req.params.id);
+  const { status } = req.body || {};
+
+  if (!Number.isInteger(id)) return res.status(400).json({ error: 'invalid appointment id' });
+  if (!['ACCEPTED', 'REJECTED', 'COMPLETED'].includes(status)) {
+    return res.status(400).json({ error: 'status must be ACCEPTED, REJECTED or COMPLETED' });
+  }
+
+  const [rows] = await pool.query('SELECT id, doctor_id, status FROM appointments WHERE id = ?', [id]);
+  const appt = rows[0];
+  if (!appt || appt.doctor_id !== req.user.id) {
+    return res.status(404).json({ error: 'appointment not found' });
+  }
+
+  if (!(TRANSITIONS[appt.status] || []).includes(status)) {
+    return res.status(409).json({ error: `cannot change ${appt.status} to ${status}` });
+  }
+
+  if (status === 'COMPLETED') {
+    const [notes] = await pool.query('SELECT COUNT(*) AS n FROM doctor_notes WHERE appointment_id = ?', [id]);
+    if (notes[0].n === 0) {
+      return res.status(409).json({ error: 'add a doctor note before completing' });
+    }
+  }
+
+  const [result] = await pool.query(
+    'UPDATE appointments SET status = ? WHERE id = ? AND status = ?',
+    [status, id, appt.status]
+  );
+  if (result.affectedRows === 0) {
+    return res.status(409).json({ error: 'appointment changed meanwhile, try again' });
+  }
+
+  res.json({ id, status });
+}
+
+module.exports = { requestAppointment, listMyAppointments, updateStatus };

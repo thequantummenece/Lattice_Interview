@@ -1,4 +1,5 @@
 const pool = require('../db');
+const { sendMail } = require('../services/mailer');
 
 async function requestAppointment(req, res) {
   const { doctor_id, appointment_date, reason } = req.body || {};
@@ -17,13 +18,19 @@ async function requestAppointment(req, res) {
   }
 
   const [doctors] = await pool.query(
-    "SELECT id FROM users WHERE id = ? AND role = 'DOCTOR'", [doctor_id]
+    "SELECT id, email FROM users WHERE id = ? AND role = 'DOCTOR'", [doctor_id]
   );
   if (!doctors.length) return res.status(404).json({ error: 'doctor not found' });
 
   const [result] = await pool.query(
     'INSERT INTO appointments (patient_id, doctor_id, appointment_date, reason) VALUES (?, ?, ?, ?)',
     [req.user.id, doctor_id, appointment_date, reason.trim()]
+  );
+
+  sendMail(
+    doctors[0].email,
+    'New appointment request',
+    `You have a new appointment request (#${result.insertId}) for ${appointment_date}.\nReason: ${reason.trim()}`
   );
 
   res.status(201).json({
@@ -61,7 +68,12 @@ async function updateStatus(req, res) {
     return res.status(400).json({ error: 'status must be ACCEPTED, REJECTED or COMPLETED' });
   }
 
-  const [rows] = await pool.query('SELECT id, doctor_id, status FROM appointments WHERE id = ?', [id]);
+  const [rows] = await pool.query(
+    `SELECT a.id, a.doctor_id, a.status, a.appointment_date, p.email AS patient_email
+    FROM appointments a JOIN users p ON p.id = a.patient_id
+    WHERE a.id = ?`,
+    [id]
+  );
   const appt = rows[0];
   if (!appt || appt.doctor_id !== req.user.id) {
     return res.status(404).json({ error: 'appointment not found' });
@@ -84,6 +96,14 @@ async function updateStatus(req, res) {
   );
   if (result.affectedRows === 0) {
     return res.status(409).json({ error: 'appointment changed meanwhile, try again' });
+  }
+
+  if (status === 'ACCEPTED' || status === 'REJECTED') {
+    sendMail(
+      appt.patient_email,
+      `Appointment ${status.toLowerCase()}`,
+      `Your appointment #${id} on ${appt.appointment_date} was ${status.toLowerCase()} by the doctor.`
+    );
   }
 
   res.json({ id, status });

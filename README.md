@@ -95,6 +95,7 @@ clinic-api/
     routes/           URL definitions per feature
     controllers/      Request handling and business logic
     services/         mailer (Nodemailer)
+    utils/            Date validation helper
   db/schema.sql       Database schema
   docs/swagger.yaml   API documentation
   postman/            Postman collection

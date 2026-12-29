@@ -1,8 +1,6 @@
 CREATE DATABASE IF NOT EXISTS clinic;
 USE clinic;
 
-DROP TABLE IF EXISTS doctors; -- old lesson table
-
 CREATE TABLE IF NOT EXISTS users (
   id INT AUTO_INCREMENT PRIMARY KEY,
   name VARCHAR(100) NOT NULL,

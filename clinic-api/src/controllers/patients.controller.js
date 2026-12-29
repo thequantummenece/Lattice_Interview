@@ -42,4 +42,25 @@ async function updateMyProfile(req, res) {
   res.json(await fetchProfile(req.user.id));
 }
 
-module.exports = { getMyProfile, updateMyProfile, fetchProfile };
+async function getPatientProfileForDoctor(req, res) {
+  const patientId = Number(req.params.id);
+  if (!Number.isInteger(patientId)) {
+    return res.status(400).json({ error: 'invalid patient id' });
+  }
+
+  const [appts] = await pool.query(
+    `SELECT 1 FROM appointments
+     WHERE patient_id = ? AND doctor_id = ? AND status IN ('ACCEPTED', 'COMPLETED')
+     LIMIT 1`,
+    [patientId, req.user.id]
+  );
+  if (!appts.length) {
+    return res.status(403).json({ error: 'you need an accepted or completed appointment with this patient' });
+  }
+
+  const profile = await fetchProfile(patientId);
+  if (!profile) return res.status(404).json({ error: 'patient not found' });
+  res.json(profile);
+}
+
+module.exports = { getMyProfile, updateMyProfile, fetchProfile, getPatientProfileForDoctor };

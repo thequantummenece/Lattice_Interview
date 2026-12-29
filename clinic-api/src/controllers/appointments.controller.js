@@ -1,5 +1,6 @@
 const pool = require('../db');
 const { sendMail } = require('../services/mailer');
+const { isRealDate } = require('../utils/date');
 
 async function requestAppointment(req, res) {
   const { doctor_id, appointment_date, reason } = req.body || {};
@@ -7,14 +8,18 @@ async function requestAppointment(req, res) {
   if (!Number.isInteger(doctor_id)) {
     return res.status(400).json({ error: 'doctor_id must be a number' });
   }
-  if (typeof appointment_date !== 'string' || !/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}$/.test(appointment_date)) {
-    return res.status(400).json({ error: 'appointment_date must be "YYYY-MM-DD HH:MM"' });
+  if (typeof appointment_date !== 'string' || !/^.{10} ([01]\d|2[0-3]):[0-5]\d$/.test(appointment_date)
+    || !isRealDate(appointment_date.slice(0, 10))) {
+    return res.status(400).json({ error: 'appointment_date must be a real date and time as "YYYY-MM-DD HH:MM"' });
   }
   if (new Date(appointment_date.replace(' ', 'T')) <= new Date()) {
     return res.status(400).json({ error: 'appointment_date must be in the future' });
   }
   if (typeof reason !== 'string' || !reason.trim()) {
     return res.status(400).json({ error: 'reason is required' });
+  }
+  if (reason.trim().length > 500) {
+    return res.status(400).json({ error: 'reason must be 500 characters or fewer' });
   }
 
   const [doctors] = await pool.query(

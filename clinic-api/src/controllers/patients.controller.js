@@ -1,4 +1,5 @@
 const pool = require('../db');
+const { isRealDate } = require('../utils/date');
 
 const BLOOD_GROUPS = ['A+','A-','B+','B-','AB+','AB-','O+','O-'];
 
@@ -19,8 +20,11 @@ async function getMyProfile(req, res) {
 async function updateMyProfile(req, res) {
   const { date_of_birth, blood_group, allergies } = req.body || {};
 
-  if (date_of_birth !== undefined && !/^\d{4}-\d{2}-\d{2}$/.test(date_of_birth)) {
-    return res.status(400).json({ error: 'date_of_birth must be YYYY-MM-DD' });
+  if (date_of_birth !== undefined && !isRealDate(date_of_birth)) {
+    return res.status(400).json({ error: 'date_of_birth must be a real date as YYYY-MM-DD' });
+  }
+  if (date_of_birth !== undefined && new Date(`${date_of_birth}T00:00`) > new Date()) {
+    return res.status(400).json({ error: 'date_of_birth cannot be in the future' });
   }
   if (blood_group !== undefined && !BLOOD_GROUPS.includes(blood_group)) {
     return res.status(400).json({ error: `blood_group must be one of ${BLOOD_GROUPS.join(', ')}` });

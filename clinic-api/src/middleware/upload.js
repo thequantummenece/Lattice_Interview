@@ -12,6 +12,12 @@ const ALLOWED = {
   'image/png': ['.png'],
 };
 
+const SIGNATURES = {
+  'application/pdf': Buffer.from('%PDF'),
+  'image/jpeg': Buffer.from([0xff, 0xd8, 0xff]),
+  'image/png': Buffer.from([0x89, 0x50, 0x4e, 0x47]),
+};
+
 const storage = multer.diskStorage({
   destination: UPLOAD_DIR,
   filename: (req, file, cb) => {
@@ -51,4 +57,22 @@ function uploadSingle(req, res, next) {
   });
 }
 
-module.exports = { uploadSingle, UPLOAD_DIR };
+// The extension and mimetype come from the client, so check the first bytes of the file too.
+async function checkFileContent(req, res, next) {
+  if (!req.file) return next();
+  const expected = SIGNATURES[req.file.mimetype];
+  const actual = Buffer.alloc(expected.length);
+  const handle = await fs.promises.open(req.file.path);
+  try {
+    await handle.read(actual, 0, actual.length, 0);
+  } finally {
+    await handle.close();
+  }
+  if (!actual.equals(expected)) {
+    fs.unlink(req.file.path, () => {});
+    return res.status(400).json({ error: 'file content does not match its type' });
+  }
+  next();
+}
+
+module.exports = { uploadSingle, checkFileContent, UPLOAD_DIR };

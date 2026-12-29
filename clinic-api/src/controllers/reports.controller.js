@@ -12,11 +12,17 @@ async function uploadReport(req, res) {
     return res.status(400).json({ error: 'title is required (max 200 characters)' });
   }
 
-  const [result] = await pool.query(
-    `INSERT INTO medical_reports (patient_id, title, original_name, stored_name, mime_type, size_bytes)
-     VALUES (?, ?, ?, ?, ?, ?)`,
-    [req.user.id, title, req.file.originalname, req.file.filename, req.file.mimetype, req.file.size]
-  );
+  let result;
+  try {
+    [result] = await pool.query(
+      `INSERT INTO medical_reports (patient_id, title, original_name, stored_name, mime_type, size_bytes)
+       VALUES (?, ?, ?, ?, ?, ?)`,
+      [req.user.id, title, req.file.originalname, req.file.filename, req.file.mimetype, req.file.size]
+    );
+  } catch (err) {
+    fs.unlink(req.file.path, () => {});
+    throw err;
+  }
 
   res.status(201).json({
     id: result.insertId,
